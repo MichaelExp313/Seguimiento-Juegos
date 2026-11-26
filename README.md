@@ -14,9 +14,19 @@ Funciona entera en el navegador: **sin servidor, sin cuentas y sin instalar nada
 - **Buscador** que encuentra texto dentro de juegos, pendientes y notas, y lo resalta.
 - **Filtros y orden**: por estado, por nombre, por actividad, por progreso; opción de ocultar lo ya hecho.
 - **Deshacer** al borrar (sin ventanas de confirmación molestas).
+- **Mapas del juego** 🗺️: añade la imagen de un mapa (o varios) a cada juego y ábrela en un editor a pantalla completa para:
+  - hacer **zoom** con dos dedos, la rueda del ratón o los botones + / −;
+  - marcar **puntos de interés** con icono, color, nombre y nota, y tacharlos cuando los consigas;
+  - **pintar** con lápiz o **resaltar zonas** con un rotulador semitransparente;
+  - **escribir** textos sobre el mapa;
+  - **borrar**, **deshacer** y **rehacer**;
+  - ver la **lista de puntos** y saltar a cualquiera de ellos;
+  - **compartir** el mapa con todas sus marcas como imagen.
+
+  Los cambios se guardan al pulsar **✓ Listo** (o al volver atrás). Las marcas se guardan aparte de la imagen, así que siempre puedes moverlas o editarlas.
 - **Visor de fotos** a pantalla completa.
 - **Compartir fotos** con el botón de la esquina de cada imagen: abre el menú de compartir del móvil (WhatsApp, Telegram…) o, en el ordenador, copia la foto al portapapeles.
-- **Copias de seguridad**: exporta e importa todo (fotos incluidas) en un archivo `.json`.
+- **Copia de seguridad y cambio de móvil** 💾: desde `⋯ → Copia de seguridad` exportas en un solo archivo `.json` todo lo que tiene la app (juegos, pendientes, fotos, mapas con sus marcas y preferencias). En el móvil puedes enviarlo directamente por WhatsApp, Telegram, Drive… e importarlo en el dispositivo nuevo, sustituyendo lo que haya o juntándolo.
 - **Tema claro u oscuro** con un botón (la primera vez sigue el tema del sistema).
 - **Instalable como app** (PWA) en el móvil o el ordenador, y funciona **sin conexión**.
 - Guarda en **IndexedDB**, con mucho más espacio para fotos que la versión anterior. Si venías de la versión antigua, tus datos se migran solos.
@@ -44,7 +54,10 @@ python3 -m http.server 8000
 
 Todo se queda **en el navegador del dispositivo** que uses (IndexedDB). Nada se envía a ningún servidor. Esto implica que:
 
-- Los datos del móvil y los del ordenador **no se sincronizan** entre sí. Usa *Exportar / Importar* (menú `⋯`) para pasarlos de uno a otro.
+- Los datos del móvil y los del ordenador **no se sincronizan** entre sí. Para pasarlos de uno a otro:
+  1. En el dispositivo antiguo: `⋯ → Copia de seguridad → Enviar copia` (o *Guardar copia como archivo*).
+  2. En el nuevo: abre la app, descarga el archivo y ve a `⋯ → Importar una copia`.
+  En el ordenador también puedes arrastrar el archivo `.json` encima de la página.
 - Si borras los datos del navegador, se borran también los pendientes. **Exporta una copia de vez en cuando.**
 
 ## 📁 Estructura
@@ -52,7 +65,8 @@ Todo se queda **en el navegador del dispositivo** que uses (IndexedDB). Nada se 
 ```
 ├── index.html            # Estructura de la página
 ├── styles.css            # Estilos (tema claro y oscuro)
-├── app.js                # Toda la lógica
+├── app.js                # Lógica principal (juegos, pendientes, copias)
+├── maps.js               # Editor de mapas
 ├── sw.js                 # Service worker (modo sin conexión)
 ├── manifest.webmanifest  # Datos para instalarla como app
 └── icons/                # Iconos de la app

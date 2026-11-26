@@ -118,7 +118,8 @@ function normGame(g) {
     status: STATUS[g.status] ? g.status : "jugando",
     created,
     updated: Number(g.updated) || created,
-    items: Array.isArray(g.items) ? g.items.filter(i => i && typeof i === "object").map(normItem) : []
+    items: Array.isArray(g.items) ? g.items.filter(i => i && typeof i === "object").map(normItem) : [],
+    maps: Array.isArray(g.maps) ? g.maps.map(normMap).filter(Boolean) : []
   };
 }
 
@@ -217,7 +218,10 @@ function render() {
   box.replaceChildren();
   if (!data.length) {
     box.append(h("div", { class: "empty" }, h("big", {}, "🎮"),
-      "Todavía no hay juegos. Escribe un título arriba y pulsa “Añadir juego”."));
+      "Todavía no hay juegos. Escribe un título arriba y pulsa “Añadir juego”.",
+      h("div", { class: "emptyimport" },
+        h("span", {}, "¿Vienes de otro móvil u ordenador?"),
+        h("button", { class: "ghost", onclick: () => $("#importFile").click() }, "📥 Importar una copia"))));
     return;
   }
   const q = norm(query.trim());
@@ -225,7 +229,7 @@ function render() {
   for (const g of data) {
     if (prefs.status && g.status !== prefs.status) continue;
     let items = sortItems(g.items), forceOpen = false;
-    if (q && !norm(g.title + " " + g.platform).includes(q)) {
+    if (q && !norm(g.title + " " + g.platform + " " + mapSearchText(g)).includes(q)) {
       items = items.filter(i => norm(i.text + " " + i.caption).includes(q));
       if (!items.length) continue;
       forceOpen = true;
@@ -272,6 +276,8 @@ function gameEl({ g, items, forceOpen }) {
 
   const body = h("div", { class: "body" });
   body.append(gameTools(g, done));
+  const maps = mapsSection(g);
+  if (maps) body.append(maps);
   body.append(newItemForm(g, d));
 
   let shown = items;
@@ -290,7 +296,7 @@ function gameEl({ g, items, forceOpen }) {
     const f = imageFrom(e.dataTransfer.files);
     d.classList.remove("dragover");
     if (!f) return;
-    e.preventDefault();
+    e.preventDefault(); e.stopPropagation();
     d.open = true; openState[g.id] = true;
     d._setImg(f);
   });
@@ -318,6 +324,7 @@ function gameTools(g, done) {
   return h("div", { class: "gtools" },
     selectEl(STATUS, g.status, v => { g.status = v; commit(g); }, "Estado del juego"),
     h("button", { class: "smallbtn", onclick: () => { editingGame[g.id] = true; render(); } }, "✏️ Editar"),
+    addMapButton(g),
     done ? h("button", { class: "smallbtn", onclick: () => clearDone(g) }, "🧹 Quitar hechos") : null,
     h("span", { class: "spacer" }),
     h("button", { class: "smallbtn red", onclick: () => deleteGame(g) }, "🗑️ Borrar juego"));
@@ -514,11 +521,15 @@ async function shareImage(g, it) {
   const name = `${safeName(g.title)}-${safeName(it.text || it.caption)}.jpg`;
   let blob;
   try { blob = await dataUrlToBlob(it.img); } catch { return toast("No se pudo preparar la foto."); }
+  return shareBlob(blob, name, g.title, text);
+}
+
+async function shareBlob(blob, name, title, text) {
   const file = new File([blob], name, { type: blob.type || "image/jpeg" });
 
   // 1) Menú de compartir del sistema (móvil y algunos navegadores de escritorio)
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: g.title, text }); return; }
+    try { await navigator.share({ files: [file], title, text }); return; }
     catch (e) { if (e && e.name === "AbortError") return; }
   }
   // 2) Copiar la imagen al portapapeles
@@ -535,14 +546,82 @@ async function shareImage(g, it) {
   toast("Foto descargada para que puedas compartirla.");
 }
 
-/* ===== Copias de seguridad ===== */
-function exportData() {
-  const payload = { app: "pendientes-juegos", version: 2, exported: new Date().toISOString(), games: data };
-  const blob = new Blob([JSON.stringify(payload, null, 1)], { type: "application/json" });
-  const a = h("a", { href: URL.createObjectURL(blob), download: `pendientes-juegos-${new Date().toISOString().slice(0, 10)}.json` });
+/* ===== Copias de seguridad / pasar a otro dispositivo ===== */
+function backupStats(games) {
+  const items = games.flatMap(g => g.items), maps = games.flatMap(g => g.maps || []);
+  return {
+    games: games.length,
+    items: items.length,
+    done: items.filter(i => i.done).length,
+    photos: items.filter(i => i.img).length,
+    maps: maps.length,
+    pins: maps.reduce((n, m) => n + m.marks.filter(a => a.type === "pin").length, 0)
+  };
+}
+function plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
+function statsText(st) {
+  const parts = [plural(st.games, "juego", "juegos"), plural(st.items, "pendiente", "pendientes")];
+  if (st.photos) parts.push(plural(st.photos, "foto", "fotos"));
+  if (st.maps) parts.push(plural(st.maps, "mapa", "mapas") + (st.pins ? ` (${plural(st.pins, "punto", "puntos")})` : ""));
+  return parts.join(" · ");
+}
+function fmtSize(b) { return b > 1048576 ? (b / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(b / 1024)) + " KB"; }
+function sinceText(ts) {
+  if (!ts) return "Nunca has hecho una copia en este dispositivo.";
+  const d = Math.floor((Date.now() - ts) / 86400000);
+  return "Última copia: " + (d < 1 ? "hoy" : d === 1 ? "ayer" : `hace ${d} días`) + ` (${fmtDate(ts)}).`;
+}
+
+function buildBackup() {
+  const payload = {
+    app: "pendientes-juegos", version: 3, exported: new Date().toISOString(),
+    stats: backupStats(data),
+    prefs: { theme: prefs.theme, sort: prefs.sort, hideDone: prefs.hideDone },
+    games: data
+  };
+  const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+  const name = `pendientes-juegos-copia-${new Date().toISOString().slice(0, 10)}.json`;
+  return { blob, name };
+}
+function markExported() { prefs.lastExport = Date.now(); savePrefs(); }
+
+function downloadBackup() {
+  const { blob, name } = buildBackup();
+  const a = h("a", { href: URL.createObjectURL(blob), download: name });
   document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  toast("Copia exportada");
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  markExported(); refreshBackupDialog();
+  toast(`Copia guardada (${fmtSize(blob.size)}). Búscala en Descargas.`);
+}
+async function sendBackup() {
+  const { blob, name } = buildBackup();
+  const file = new File([blob], name, { type: "application/json" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: "Copia de Mis pendientes de juegos", text: "Ábrelo con Mis pendientes de juegos → Copia de seguridad → Importar" });
+      markExported(); refreshBackupDialog();
+      return toast("Copia enviada");
+    } catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  downloadBackup(); // si no se puede compartir, se descarga
+}
+function canShareFiles() {
+  try { return !!(navigator.canShare && navigator.canShare({ files: [new File(["{}"], "x.json", { type: "application/json" })] })); }
+  catch { return false; }
+}
+function refreshBackupDialog() {
+  const dlg = $("#backupDialog");
+  if (!dlg || !dlg.open) return;
+  const st = backupStats(data);
+  $("#bkStats").textContent = data.length ? statsText(st) : "Todavía no hay nada guardado en este dispositivo.";
+  $("#bkSize").textContent = data.length ? "Tamaño aproximado del archivo: " + fmtSize(buildBackup().blob.size) : "";
+  $("#bkLast").textContent = data.length ? sinceText(prefs.lastExport) : "";
+  $("#bkSend").hidden = !data.length || !canShareFiles();
+  $("#bkDownload").hidden = !data.length;
+}
+function openBackupDialog() {
+  $("#backupDialog").showModal();
+  refreshBackupDialog();
 }
 
 let pendingImport = null;
@@ -551,32 +630,48 @@ async function importFile(f) {
     const obj = JSON.parse(await f.text());
     const games = Array.isArray(obj) ? obj : obj && obj.games;
     if (!Array.isArray(games)) throw new Error();
-    pendingImport = games.filter(g => g && typeof g === "object" && g.title).map(normGame);
-    if (!pendingImport.length) throw new Error();
-    const n = pendingImport.length, m = pendingImport.reduce((s, g) => s + g.items.length, 0);
-    $("#importInfo").textContent = `El archivo contiene ${n} ${n === 1 ? "juego" : "juegos"} y ${m} ${m === 1 ? "pendiente" : "pendientes"}. ¿Qué quieres hacer?`;
+    const list = games.filter(g => g && typeof g === "object" && g.title).map(normGame);
+    if (!list.length) throw new Error();
+    pendingImport = { games: list, prefs: obj && obj.prefs };
+    const when = obj && obj.exported ? ` Copia hecha el ${new Date(obj.exported).toLocaleString("es", { dateStyle: "long", timeStyle: "short" })}.` : "";
+    $("#importInfo").textContent = `El archivo contiene: ${statsText(backupStats(list))}.${when}`;
+    $("#importWarn").textContent = data.length
+      ? `En este dispositivo ya tienes ${plural(data.length, "juego", "juegos")}. «Reemplazar todo» los sustituye por la copia; «Añadir a lo actual» junta ambas cosas.`
+      : "";
     $("#impMerge").hidden = !data.length;
+    $("#impReplace").textContent = data.length ? "Reemplazar todo" : "Importar";
+    if ($("#backupDialog").open) $("#backupDialog").close();
     $("#importDialog").showModal();
   } catch {
-    toast("Ese archivo no es una copia válida.");
+    toast("Ese archivo no es una copia válida de la app.");
   }
 }
 function applyImport(mode) {
   if (!pendingImport) return;
-  const before = data;
-  if (mode === "replace") data = pendingImport;
-  else {
-    const ids = new Set(data.flatMap(g => [g.id, ...g.items.map(i => i.id)]));
-    pendingImport.forEach(g => {
+  const before = data, incoming = pendingImport.games;
+  if (mode === "replace") {
+    data = incoming;
+    const p = pendingImport.prefs;
+    if (p && typeof p === "object") {
+      if (["auto", "light", "dark"].includes(p.theme)) prefs.theme = p.theme;
+      if (typeof p.sort === "string") prefs.sort = p.sort;
+      prefs.hideDone = !!p.hideDone;
+      savePrefs(); applyTheme();
+      $("#sort").value = prefs.sort; $("#hideDone").checked = prefs.hideDone;
+    }
+  } else {
+    const ids = new Set(data.flatMap(g => [g.id, ...g.items.map(i => i.id), ...g.maps.map(m => m.id)]));
+    incoming.forEach(g => {
       if (ids.has(g.id)) g.id = uid();
       g.items.forEach(i => { if (ids.has(i.id)) i.id = uid(); });
+      g.maps.forEach(m => { if (ids.has(m.id)) m.id = uid(); });
     });
-    data = [...data, ...pendingImport];
+    data = [...data, ...incoming];
   }
   pendingImport = null;
   $("#importDialog").close();
   save(); render();
-  toast("Copia importada", () => { data = before; save(); render(); });
+  toast(`Copia importada: ${plural(incoming.length, "juego", "juegos")}`, () => { data = before; save(); render(); });
 }
 
 /* ===== Tema ===== */
@@ -618,10 +713,22 @@ function wire() {
   menuBtn.addEventListener("click", e => { e.stopPropagation(); setMenu(menu.hidden); });
   document.addEventListener("click", e => { if (!menu.hidden && !menu.contains(e.target)) setMenu(false); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") setMenu(false); });
-  $("#exportBtn").addEventListener("click", () => { setMenu(false); exportData(); });
+  $("#backupBtn").addEventListener("click", () => { setMenu(false); openBackupDialog(); });
   $("#importBtn").addEventListener("click", () => { setMenu(false); $("#importFile").click(); });
+  $("#bkSend").addEventListener("click", sendBackup);
+  $("#bkDownload").addEventListener("click", downloadBackup);
+  $("#bkImport").addEventListener("click", () => $("#importFile").click());
+  $("#bkClose").addEventListener("click", () => $("#backupDialog").close());
+  // Soltar un archivo .json en cualquier parte de la página para importarlo
+  document.addEventListener("dragover", e => { if ([...e.dataTransfer.types].includes("Files")) e.preventDefault(); });
+  document.addEventListener("drop", e => {
+    const f = [...e.dataTransfer.files].find(x => /\.json$/i.test(x.name) || x.type === "application/json");
+    if (f) { e.preventDefault(); importFile(f); }
+    else if (e.dataTransfer.files.length) e.preventDefault(); // evita que el navegador abra la imagen
+  });
   $("#importFile").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) importFile(f); });
   $("#impCancel").addEventListener("click", () => { pendingImport = null; $("#importDialog").close(); });
+  $("#importDialog").addEventListener("close", () => { pendingImport = null; });
   $("#impMerge").addEventListener("click", () => applyImport("merge"));
   $("#impReplace").addEventListener("click", () => applyImport("replace"));
 

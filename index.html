@@ -25,9 +25,9 @@
       <button class="themebtn" id="themeBtn" title="Cambiar tema" aria-label="Cambiar tema">🌙 Oscuro</button>
       <button class="iconbtn" id="menuBtn" title="Copia de seguridad" aria-label="Copia de seguridad" aria-haspopup="true" aria-expanded="false">⋯</button>
       <div class="menu" id="menu" role="menu" hidden>
-        <button role="menuitem" id="exportBtn">⬇️ Exportar copia (.json)</button>
-        <button role="menuitem" id="importBtn">⬆️ Importar copia</button>
-        <input type="file" id="importFile" accept="application/json,.json" hidden>
+        <button role="menuitem" id="backupBtn">💾 Copia de seguridad / pasar a otro móvil</button>
+        <button role="menuitem" id="importBtn">📥 Importar una copia</button>
+        <input type="file" id="importFile" hidden>
       </div>
     </div>
   </header>
@@ -76,9 +76,31 @@
   <button class="iconbtn lbshare" id="lightboxShare" aria-label="Compartir foto" title="Compartir foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 </dialog>
 
+<dialog id="backupDialog" aria-labelledby="bkTitle">
+  <div class="dlghead"><h2 id="bkTitle">💾 Copia de seguridad</h2><button class="iconbtn" id="bkClose" aria-label="Cerrar">✕</button></div>
+  <p class="bkstats" id="bkStats"></p>
+  <p class="hint" id="bkSize"></p>
+  <p class="hint" id="bkLast"></p>
+  <div class="bkacts">
+    <button class="primary" id="bkSend">📤 Enviar copia a otro dispositivo</button>
+    <button class="ghost" id="bkDownload">💾 Guardar copia como archivo</button>
+    <button class="ghost" id="bkImport">📥 Importar una copia</button>
+  </div>
+  <details class="bkhelp" open>
+    <summary>Cómo pasarlo todo a un móvil nuevo</summary>
+    <ol>
+      <li>En este dispositivo pulsa <b>Enviar copia</b> y mándatela por WhatsApp, Telegram, correo, Google Drive, AirDrop… (o pulsa <b>Guardar copia</b> y pasa el archivo como prefieras).</li>
+      <li>En el móvil nuevo abre la app y descarga el archivo <code>.json</code> que te enviaste.</li>
+      <li>Ve a <b>⋯ → Importar una copia</b> y elige ese archivo.</li>
+    </ol>
+    <p class="hint">La copia incluye todo: juegos, pendientes, fotos, mapas con sus marcas y tus preferencias. Tus datos solo viven en el navegador de cada dispositivo, así que conviene hacer una copia de vez en cuando.</p>
+  </details>
+</dialog>
+
 <dialog id="importDialog">
-  <h2>Importar copia</h2>
+  <h2>📥 Importar copia</h2>
   <p id="importInfo"></p>
+  <p class="importwarn" id="importWarn"></p>
   <div class="dlgacts">
     <button class="ghost" value="cancel" id="impCancel">Cancelar</button>
     <button class="ghost" id="impMerge">Añadir a lo actual</button>
@@ -88,6 +110,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastUndo">Deshacer</button></div>
 
+<script src="maps.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
