@@ -1,6 +1,6 @@
 {
-  "name": "Mis pendientes de juegos",
-  "short_name": "Pendientes",
+  "name": "GamesBook",
+  "short_name": "GamesBook",
   "description": "Apunta lo que te falta por hacer en cada videojuego, con fotos y notas.",
   "lang": "es",
   "start_url": "./",

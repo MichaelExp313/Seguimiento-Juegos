@@ -271,3 +271,6 @@ html.me-lock,html.me-lock body{overflow:hidden;overscroll-behavior:none}
 .importwarn{background:var(--hibg);color:var(--hi);padding:8px 10px;border-radius:10px;font-size:.9rem}
 .importwarn:empty{display:none}
 .emptyimport{display:grid;justify-items:center;gap:8px;margin-top:20px;padding-top:16px;border-top:1.5px dashed var(--line)}
+
+/* Dentro de la app Android no tienen sentido los atajos de teclado */
+.android-app .newitem .hint{display:none}

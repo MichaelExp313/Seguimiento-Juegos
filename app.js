@@ -19,6 +19,17 @@ const drafts = {};      // borradores del formulario de cada juego
 const editing = {};     // pendientes en modo edición
 const editingGame = {}; // juegos en modo renombrar
 
+/* ===== App Android (si se ejecuta dentro del APK) ===== */
+const AB = window.AndroidBridge || null;
+function blobToB64(blob) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(",")[1] || "");
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
 /* ===== Utilidades ===== */
 const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -525,6 +536,10 @@ async function shareImage(g, it) {
 }
 
 async function shareBlob(blob, name, title, text) {
+  if (AB) { // dentro de la app Android: menú de compartir nativo
+    try { if (AB.shareFile(await blobToB64(blob), name, blob.type || "image/jpeg", title || "", text || "")) return; } catch {}
+    return toast("No se pudo compartir.");
+  }
   const file = new File([blob], name, { type: blob.type || "image/jpeg" });
 
   // 1) Menú de compartir del sistema (móvil y algunos navegadores de escritorio)
@@ -580,13 +595,21 @@ function buildBackup() {
     games: data
   };
   const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
-  const name = `pendientes-juegos-copia-${new Date().toISOString().slice(0, 10)}.json`;
+  const name = `gamesbook-copia-${new Date().toISOString().slice(0, 10)}.json`;
   return { blob, name };
 }
 function markExported() { prefs.lastExport = Date.now(); savePrefs(); }
 
-function downloadBackup() {
+async function downloadBackup() {
   const { blob, name } = buildBackup();
+  if (AB) { // dentro de la app Android: el usuario elige dónde guardarla
+    window.androidSaveResult = ok => {
+      if (ok) { markExported(); refreshBackupDialog(); toast(`Copia guardada (${fmtSize(blob.size)})`); }
+      else toast("No se ha guardado la copia.");
+    };
+    AB.saveFile(await blobToB64(blob), name, "application/json");
+    return;
+  }
   const a = h("a", { href: URL.createObjectURL(blob), download: name });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -595,10 +618,16 @@ function downloadBackup() {
 }
 async function sendBackup() {
   const { blob, name } = buildBackup();
+  if (AB) {
+    if (AB.shareFile(await blobToB64(blob), name, "application/json", "Copia de GamesBook",
+      "Ábrelo con GamesBook → ⋯ → Importar una copia")) { markExported(); refreshBackupDialog(); }
+    else toast("No se pudo enviar la copia.");
+    return;
+  }
   const file = new File([blob], name, { type: "application/json" });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: "Copia de Mis pendientes de juegos", text: "Ábrelo con Mis pendientes de juegos → Copia de seguridad → Importar" });
+      await navigator.share({ files: [file], title: "Copia de GamesBook", text: "Ábrelo con GamesBook → ⋯ → Importar una copia" });
       markExported(); refreshBackupDialog();
       return toast("Copia enviada");
     } catch (e) { if (e && e.name === "AbortError") return; }
@@ -606,6 +635,7 @@ async function sendBackup() {
   downloadBackup(); // si no se puede compartir, se descarga
 }
 function canShareFiles() {
+  if (AB) return true;
   try { return !!(navigator.canShare && navigator.canShare({ files: [new File(["{}"], "x.json", { type: "application/json" })] })); }
   catch { return false; }
 }
@@ -690,6 +720,7 @@ function applyTheme() {
   btn.setAttribute("aria-pressed", String(t === "dark"));
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = t === "dark" ? "#14172a" : "#4b4fe0";
+  if (AB && AB.setDarkTheme) { try { AB.setDarkTheme(t === "dark"); } catch {} }
 }
 
 /* ===== Arranque ===== */
@@ -752,7 +783,28 @@ function wire() {
   $("#hideDone").checked = !!prefs.hideDone;
   applyTheme();
   render();
-  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  if (AB) {
+    // Copia abierta desde otra app (WhatsApp, Descargas…)
+    window.onAndroidImport = () => {
+      const t = AB.takePendingImport();
+      if (t) importFile(new File([t], "copia.json", { type: "application/json" }));
+    };
+    if (AB.hasPendingImport()) window.onAndroidImport();
+    // Botón atrás de Android: cierra primero lo que esté abierto
+    window.handleAndroidBack = () => {
+      if (typeof ME !== "undefined" && ME.open) {
+        if (ME.el && !ME.el.sheet.hidden) { closeSheet(); return true; }
+        if (ME.el && !ME.el.menu.hidden) { ME.el.menu.hidden = true; return true; }
+        return false; // el historial cierra el editor y guarda
+      }
+      const dlgs = [...document.querySelectorAll("dialog[open]")];
+      if (dlgs.length) { dlgs[dlgs.length - 1].close(); return true; }
+      if (!$("#menu").hidden) { $("#menu").hidden = true; $("#menuBtn").setAttribute("aria-expanded", "false"); return true; }
+      if ($("#toast").classList.contains("show")) { hideToast(); }
+      return false;
+    };
+    document.documentElement.classList.add("android-app");
+  } else if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
 })();

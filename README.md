@@ -1,6 +1,6 @@
-# 🎮 Mis pendientes de juegos
+# 🎮 GamesBook
 
-Una pequeña web para apuntar **lo que te falta por hacer en cada videojuego**: coleccionables, jefes, secretos, finales… con fotos (capturas), notas y prioridades.
+**GamesBook** es una pequeña web para apuntar **lo que te falta por hacer en cada videojuego**: coleccionables, jefes, secretos, finales… con fotos (capturas), notas y prioridades.
 
 Funciona entera en el navegador: **sin servidor, sin cuentas y sin instalar nada**. Tus datos se guardan en tu dispositivo.
 
@@ -73,6 +73,7 @@ Todo se queda **en el navegador del dispositivo** que uses (IndexedDB). Nada se 
 ```
 
 Si modificas algún archivo, sube el número de versión de `CACHE` en `sw.js` para que los navegadores descarguen la versión nueva.
+
 
 ## 📝 Licencia
 

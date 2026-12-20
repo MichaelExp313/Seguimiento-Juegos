@@ -294,6 +294,7 @@ function buildEditor() {
   // Guarda en segundo plano si se cierra o se oculta la app con el editor abierto
   const persistSoon = () => { if (ME.open && ME.dirty) persistEditor(); };
   window.addEventListener("pagehide", persistSoon);
+  window.onAndroidPause = persistSoon; // la app Android avisa al pasar a segundo plano
   document.addEventListener("visibilitychange", () => { if (document.hidden) persistSoon(); });
 }
 
